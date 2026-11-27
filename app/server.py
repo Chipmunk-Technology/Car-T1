@@ -251,6 +251,7 @@ class Cockpit:
         self.deadzone = 0.06
         self.linked = False
         self.on_car = False
+        self.car_off = False
         self.local_ip: str | None = None
         self.reason = "Press Connect car. This computer will join the car Wi-Fi."
         self._home_wifi = ""
@@ -331,6 +332,7 @@ class Cockpit:
                 "localIp": self.local_ip,
                 "linked": self.linked,
                 "onCarNetwork": self.on_car,
+                "carOff": self.car_off,
                 "video": video,
                 "videoDetail": self.stream.error_text,
                 "gear": self.gear,
@@ -354,6 +356,7 @@ class Cockpit:
                 "pxn": self._pxn,
                 "pxnClicks": self._pxn_clicks,
                 "temperature": self._temperature,
+                "capturesPath": str(CAPTURES),
             }
 
     def _video_state_locked(self) -> str:
@@ -386,13 +389,14 @@ class Cockpit:
             return self.status()
         local = route_source(ip)
         on_car = same_lan(local, ip)
-        rtsp_open = probe_rtsp(ip) if on_car else False
         with self._lock:
             self.ip = ip
             self.transport = transport
             self.local_ip = local
             self.on_car = on_car
             self.linked = on_car
+            if on_car:
+                self.car_off = False
             if not on_car:
                 self.reason = join_message or (
                     "Joined the car Wi-Fi, but the camera did not answer yet. "
@@ -400,16 +404,10 @@ class Cockpit:
                 )
             elif not self.ffmpeg:
                 self.reason = "Control link is up. Video needs ffmpeg, which was not found."
-            elif rtsp_open:
+            else:
                 self.reason = "Opening the camera."
-            else:
-                self.reason = "On the 6405C network. Asking the roof camera to start."
         if on_car and self.ffmpeg:
-            if rtsp_open:
-                self.stream.start(self.ffmpeg, self.rtsp_url(), "tcp")
-                threading.Thread(target=self._picture_fallback, args=(ip,), daemon=True).start()
-            else:
-                self.stream.start_fpv(self.ffmpeg, ip)
+            self.stream.start_fpv(self.ffmpeg, ip)
         else:
             self.stream.stop()
         self._burst_neutral()
@@ -536,6 +534,32 @@ class Cockpit:
                 pass
             time.sleep(8)
 
+    def _car_still_on(self) -> bool:
+        """True when this computer is still joined to the car's own Wi-Fi."""
+        return _is_car_ssid(_current_ssid())
+
+    def _mark_car_off(self) -> None:
+        """The car network is gone. Stop the session and return the page to its start."""
+        self._wifi_misses = 0
+        self._watching = False
+        self._stay_on_car = False
+        self.stream.stop()
+        self._stop_record()
+        with self._lock:
+            self.linked = False
+            self.on_car = False
+            self.local_ip = None
+            self.car_off = True
+            self.steer = 0.0
+            self.throttle = 0.0
+            self.gear = 1
+            self.estop = False
+            self.lights_on = False
+            self.autopilot = False
+            self.auto_note = ""
+            self.reason = "The car is switched off."
+        self._release_radio()
+
     def _schedule_relink(self, reason: str) -> None:
         now = time.monotonic()
         if now < self._rejoin_after:
@@ -548,15 +572,7 @@ class Cockpit:
     def _restart_picture(self, ip: str) -> None:
         if not self.ffmpeg:
             return
-        detail = self.stream.error_text.lower()
-        rtsp_failed = "rtsp" in detail or "10054" in detail
-        if rtsp_failed or not probe_rtsp(ip):
-            self.stream.start_fpv(self.ffmpeg, ip)
-            with self._lock:
-                self.reason = "On the 6405C network. Asking the roof camera to start."
-            return
-        self.stream.start(self.ffmpeg, self.rtsp_url(), "tcp")
-        threading.Thread(target=self._picture_fallback, args=(ip,), daemon=True).start()
+        self.stream.start_fpv(self.ffmpeg, ip)
         with self._lock:
             self.reason = "Opening the camera."
 
@@ -1030,38 +1046,30 @@ class Cockpit:
         checks = 0
         while not self._stop.is_set():
             checks += 1
+            if self.linked and checks % 4 == 0:
+                try:
+                    self._udp.sendto(build_light_packet(self.lights_on), (self.ip, CONTROL_PORT))
+                except OSError:
+                    pass
             if checks % 40 == 0:
-                if self.linked:
-                    try:
-                        self._udp.sendto(build_light_packet(self.lights_on), (self.ip, CONTROL_PORT))
-                    except OSError:
-                        pass
                 with self._lock:
                     stay = self._stay_on_car
                     car_ssid = self._car_ssid
-                    ip = self.ip
                 if stay and car_ssid:
-                    current = _current_ssid()
-                    if _is_car_ssid(current):
+                    if self._car_still_on():
                         self._wifi_misses = 0
-                        if not self.linked and same_lan(route_source(CAR_IP), CAR_IP):
-                            with self._lock:
-                                self.linked = True
-                                self.on_car = True
-                                self.local_ip = route_source(CAR_IP)
-                                self.reason = "Back on the car Wi-Fi."
                         if self.linked and self.stream.started and not self.stream.running:
                             self._schedule_relink("The picture stopped. Starting the camera again.")
                     else:
                         self._wifi_misses += 1
-                        # About 16 seconds. A short blink must not tear the session down.
-                        if self._wifi_misses >= 8:
-                            self._wifi_misses = 0
-                            with self._lock:
-                                self.linked = False
-                                self.on_car = False
-                                self.reason = "The car Wi-Fi dropped. Joining it again."
-                            self._schedule_relink("The car Wi-Fi dropped. Joining it again.")
+                        # About 6 seconds away from the car Wi-Fi. A single blink is ignored.
+                        if self._wifi_misses >= 3:
+                            _force_scan()
+                            if _car_networks():
+                                self._wifi_misses = 0
+                                self._schedule_relink("The car is on. Joining its Wi-Fi again.")
+                            else:
+                                self._mark_car_off()
             with self._lock:
                 linked = self.linked
                 ip = self.ip
@@ -1160,6 +1168,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/video.mjpg":
             self._video()
             return
+        if path == "/video.jpg":
+            frame, _seq = COCKPIT.stream.latest()
+            if not frame:
+                self.send_response(204)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+            self._bytes(frame, "image/jpeg")
+            return
         if path.startswith("/captures/"):
             self._capture(path[len("/captures/") :])
             return
@@ -1226,6 +1243,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Connection", "close")
         self.end_headers()
+        try:
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
         last = -1
         try:
             while not COCKPIT._stop.is_set():

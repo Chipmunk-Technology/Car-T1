@@ -73,14 +73,11 @@ def build_drive_packet(
 
 
 def build_light_packet(on: bool) -> bytes:
-    """16-byte lamp packet. Same frame as drive, command 0x67.
+    """16-byte lamp packet. Command 0x67, byte 9 is 1 for on and 0 for off.
 
-    Byte 9 is 1 for on and 0 for off. The checksum is byte 9 XOR byte 10 XOR byte 11,
-    the same rule the car uses on drive packets.
+    The car keeps the last lamp command. The end checksum on this command is 0x00.
     """
     lamp = 0x01 if on else 0x00
-    trim = 0x80
-    checksum = lamp ^ trim ^ trim
     return bytes(
         (
             0xCA,
@@ -93,11 +90,11 @@ def build_light_packet(on: bool) -> bytes:
             0x00,
             0x67,
             lamp,
-            trim,
-            trim,
+            0x80,
+            0x80,
             0x00,
             0x00,
-            checksum,
+            0x00,
             0x99,
         )
     )

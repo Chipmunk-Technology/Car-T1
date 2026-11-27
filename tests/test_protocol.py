@@ -41,13 +41,14 @@ class PacketTests(unittest.TestCase):
         self.assertEqual(commanded_speed(0.5, 2), 1.25)
         self.assertEqual(commanded_speed(0.02, 3), 0.0)
 
-    def test_light_packet_uses_the_drive_checksum(self):
+    def test_light_packet_turns_the_lamps_on_and_off(self):
         on = build_light_packet(True)
         off = build_light_packet(False)
-        self.assertEqual(on.hex(), "ca47d500000000006701808000000199")
+        self.assertEqual(on.hex(), "ca47d500000000006701808000000099")
         self.assertEqual(off.hex(), "ca47d500000000006700808000000099")
-        self.assertEqual(on[14], on[9] ^ on[10] ^ on[11])
-        self.assertEqual(off[14], off[9] ^ off[10] ^ off[11])
+        self.assertEqual(on[8], 0x67)
+        self.assertEqual(on[9], 0x01)
+        self.assertEqual(off[9], 0x00)
 
     def test_center_byte_is_128(self):
         self.assertEqual(axis_byte(0), 128)

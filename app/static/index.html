@@ -38,24 +38,6 @@
         <svg class="fs-exit" viewBox="0 0 24 24" hidden aria-hidden="true"><path d="M8 8H3V3M16 8h5V3M8 16H3v5M16 16h5v5"/></svg>
       </button>
       <img id="video" alt="Live view from the car camera" hidden>
-      <div class="shot" id="clip" hidden>
-        <video id="clip-video" muted playsinline></video>
-        <button type="button" id="clip-close" class="shot-close" aria-label="Remove video">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-        <button type="button" id="clip-save" aria-label="Save video">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 19h14"/></svg>
-        </button>
-      </div>
-      <div class="shot" id="shot" hidden>
-        <img id="shot-img" alt="Snapshot from the car camera">
-        <button type="button" id="shot-close" class="shot-close" aria-label="Remove snapshot">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-        <button type="button" id="shot-save" aria-label="Save snapshot">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 19h14"/></svg>
-        </button>
-      </div>
       <div class="veil" id="veil">
         <p class="kicker">First drive</p>
         <h2 id="veil-title">Connect the camera, then drive</h2>
@@ -85,10 +67,10 @@
           </div>
           <div class="cluster-side cluster-left">
             <div class="cluster-gears" aria-hidden="true">
-              <b data-mode="P">P</b>
-              <b data-mode="R">R</b>
-              <b data-mode="N" class="is-on">N</b>
-              <b data-mode="D">D</b>
+              <b data-mode="P"><span>P</span><span class="gear-name">Park</span></b>
+              <b data-mode="R"><span>R</span><span class="gear-name">Reverse</span></b>
+              <b data-mode="N" class="is-on"><span>N</span><span class="gear-name">Neutral</span></b>
+              <b data-mode="D"><span>D</span><span class="gear-name">Drive</span></b>
             </div>
           </div>
           <div class="cluster-road" id="lane-view">
@@ -104,7 +86,6 @@
               <span>km/h</span>
               <b id="ws-mode">SLOW</b>
             </div>
-            <b id="ws-limit" class="gauge-limit">1.7</b>
           </div>
         </div>
         <div class="wheel" id="wheel">
@@ -171,6 +152,52 @@
           <i id="throttle-bar"></i>
         </div>
       </div>
+      <div class="shot" id="clip" hidden>
+        <video id="clip-video" muted playsinline></video>
+        <button type="button" id="clip-close" class="shot-close" aria-label="Remove video">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+        <button type="button" id="clip-save" aria-label="Save video">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 19h14"/></svg>
+        </button>
+      </div>
+      <div class="fs-hud" aria-label="Full screen drive display">
+        <div class="fs-gears">
+          <b data-mode="P"><span>P</span><span>Park</span></b>
+          <b data-mode="R"><span>R</span><span>Reverse</span></b>
+          <b data-mode="N" class="is-on"><span>N</span><span>Neutral</span></b>
+          <b data-mode="D"><span>D</span><span>Drive</span></b>
+          <span class="fs-pill" id="fs-camera">鏡頭 Off</span>
+        </div>
+        <div class="fs-speed">
+          <strong id="fs-speed">0.0</strong>
+          <span>km/h</span>
+          <b id="fs-mode">SLOW</b>
+        </div>
+        <div class="fs-right">
+          <div class="fs-bat" id="fs-battery">
+            <span class="bat" aria-hidden="true"><span class="bat-fill" id="fs-battery-fill"></span></span>
+            <strong id="fs-charge">—</strong>
+          </div>
+          <div class="fs-clock">
+            <span id="fs-time">--:--</span>
+            <span class="fs-temp"><span id="fs-temp">—</span></span>
+          </div>
+          <div class="fs-actions">
+            <button type="button" id="fs-light" class="fs-pill">Lights off</button>
+            <button type="button" id="fs-pilot" class="fs-pill">Autopilot</button>
+          </div>
+        </div>
+      </div>
+      <div class="shot" id="shot" hidden>
+        <img id="shot-img" alt="Snapshot from the car camera">
+        <button type="button" id="shot-close" class="shot-close" aria-label="Remove snapshot">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+        <button type="button" id="shot-save" aria-label="Save snapshot">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 19h14"/></svg>
+        </button>
+      </div>
     </section>
 
     <aside>
@@ -203,10 +230,6 @@
           <button type="button" data-gear="2" class="gear">Cruise<small>2.5 km/h</small></button>
           <button type="button" data-gear="3" class="gear">Fast<small>3.0 km/h</small></button>
         </div>
-        <label class="check">
-          <input id="invert" type="checkbox">
-          <span>Swap left and right</span>
-        </label>
         <div class="row">
           <button id="snap" type="button">Save photo</button>
           <button id="record" type="button" disabled>Record video</button>
@@ -217,6 +240,7 @@
           <span id="record-left">30s</span>
         </div>
         <p class="note" id="media-note">Photos and videos are saved on this computer.</p>
+        <p class="note media-path" id="media-path"></p>
       </section>
 
       <section class="card help">

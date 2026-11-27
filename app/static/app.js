@@ -28,7 +28,6 @@ const ui = {
   record: $("record"),
   media: $("media-note"),
   rec: $("rec-dot"),
-  invert: $("invert"),
   toast: $("toast"),
 };
 
@@ -45,6 +44,8 @@ const drive = {
 
 const GEAR_SPEED = { 1: 1.7, 2: 2.5, 3: 3.0 };
 let videoOn = false;
+let lastFrames = -1;
+let lastFrameAt = 0;
 let located = false;
 let toastTimer = 0;
 
@@ -64,6 +65,8 @@ function setGear(gear) {
   ui.pillGear.textContent = `${names[gear]} · ${GEAR_SPEED[gear].toFixed(1)} km/h`;
   const modeLabel = $("ws-mode");
   if (modeLabel) modeLabel.textContent = names[gear].toUpperCase();
+  const fsMode = $("fs-mode");
+  if (fsMode) fsMode.textContent = names[gear].toUpperCase();
   const limitLabel = $("ws-limit");
   if (limitLabel) limitLabel.textContent = GEAR_SPEED[gear].toFixed(1);
   $("limit-read").textContent = GEAR_SPEED[gear].toFixed(1);
@@ -82,7 +85,7 @@ function setMode(mode) {
   markKey("Space", mode === "P");
   const gearMark = $("ws-gear");
   if (gearMark) gearMark.textContent = mode;
-  document.querySelectorAll(".cluster-gears [data-mode]").forEach((mark) => {
+  document.querySelectorAll(".cluster-gears [data-mode], .fs-gears [data-mode]").forEach((mark) => {
     mark.classList.toggle("is-on", mark.dataset.mode === mode);
   });
 }
@@ -328,6 +331,39 @@ function applyPxn(status) {
   paintMeters(hardware.steer, hardware.throttle);
 }
 
+let panelWasOff = false;
+
+function resetDrivePanel() {
+  setMode("N");
+  setGear(1);
+  drive.lights = false;
+  drive.stickX = 0;
+  drive.stickY = 0;
+  liveTarget = 0;
+  dialShown = 0;
+  liveShown = 0;
+  const light = $("cluster-light");
+  if (light) {
+    light.textContent = "Lights off";
+    light.classList.remove("is-on");
+  }
+  const sideLight = $("lights");
+  if (sideLight) {
+    sideLight.textContent = "Lights off";
+    sideLight.classList.remove("is-on");
+  }
+  const art = $("car-art");
+  if (art) art.classList.remove("lights-on");
+  paintWheel(0);
+  paintGauge(0);
+  if (ui.speed) ui.speed.textContent = "0.0";
+  if (window.laneScene) {
+    window.laneScene.setLights(false);
+    window.laneScene.setDrive(0, 0);
+    window.laneScene.setBlocks([]);
+  }
+}
+
 function applyStatus(status) {
   applyPxn(status);
   if (ui.reason) ui.reason.textContent = status.reason || "";
@@ -355,10 +391,12 @@ function applyStatus(status) {
   $("tile-link").textContent = status.linked ? "Ready" : "Down";
   $("tile-camera").textContent = status.video === "live" ? "On" : status.video === "starting" ? "Starting" : "Off";
   const clusterCamera = $("cluster-camera");
-  if (clusterCamera) {
-    clusterCamera.textContent = status.video === "live" ? "鏡頭 On" : status.video === "starting" ? "鏡頭 …" : "鏡頭 Off";
-  }
+  const cameraText = status.video === "live" ? "鏡頭 On" : status.video === "starting" ? "鏡頭 …" : "鏡頭 Off";
+  if (clusterCamera) clusterCamera.textContent = cameraText;
+  const fsCamera = $("fs-camera");
+  if (fsCamera) fsCamera.textContent = cameraText;
   if (status.temperature && $("readout-temp")) $("readout-temp").textContent = status.temperature;
+  if (status.temperature && $("fs-temp")) $("fs-temp").textContent = status.temperature;
   const camNote = $("cam-note");
   if (camNote) {
     camNote.textContent = status.video === "live"
@@ -377,14 +415,27 @@ function applyStatus(status) {
   }
   const wsPilot = $("ws-pilot");
   if (wsPilot) wsPilot.classList.toggle("is-on", Boolean(status.autopilot));
+  const fsPilot = $("fs-pilot");
+  if (fsPilot) fsPilot.classList.toggle("is-on", Boolean(status.autopilot));
   const autoNote = $("auto-note");
   if (autoNote) autoNote.textContent = status.autoNote || "";
   ui.rec.hidden = !status.recording;
   if (wasRecording && !status.recording && status.recordFile) presentClip(status.recordFile);
   wasRecording = Boolean(status.recording);
   if (status.recordFile && status.recording) ui.media.textContent = `Recording ${status.recordFile}`;
+  const mediaPath = $("media-path");
+  if (mediaPath && status.capturesPath) mediaPath.textContent = status.capturesPath;
   const live = status.video === "live";
   ui.stage.classList.toggle("live", live);
+  if (live) {
+    if (status.frames !== lastFrames) {
+      lastFrames = status.frames;
+      lastFrameAt = Date.now();
+    } else if (videoOn && lastFrameAt && Date.now() - lastFrameAt > 1200) {
+      ui.video.src = `/video.mjpg?t=${Date.now()}`;
+      lastFrameAt = Date.now();
+    }
+  }
   const routeWait = $("route-wait");
   if (live && !videoOn) {
     ui.video.hidden = false;
@@ -399,12 +450,14 @@ function applyStatus(status) {
     renderBlocks([]);
     videoOn = false;
   }
-  if (status.video === "error") {
+  if (status.carOff && !panelWasOff) resetDrivePanel();
+  panelWasOff = Boolean(status.carOff);
+  if (!status.linked || status.carOff) {
+    ui.veilTitle.textContent = "Connect the camera, then drive";
+    ui.veilCopy.textContent = "The USB cable only charges the car. Picture and steering use the camera’s own Wi-Fi.";
+  } else if (status.video === "error") {
     ui.veilTitle.textContent = "The picture stopped";
     ui.veilCopy.textContent = status.reason || "Starting the camera again.";
-  } else if (!status.linked) {
-    ui.veilTitle.textContent = "Connect the camera, then drive";
-    ui.veilCopy.textContent = status.reason || "Switch the car on, wait for the flashing green camera light, then press Connect car.";
   } else if (!live) {
     ui.veilTitle.textContent = "Starting the camera";
     ui.veilCopy.textContent = status.reason;
@@ -424,8 +477,7 @@ async function post(url, body) {
 
 async function sendDrive() {
   const command = stickCommand();
-  let steer = command.steer;
-  if (ui.invert.checked) steer = -steer;
+  const steer = command.steer;
   if (!pxnLive) paintMeters(steer, command.throttle);
   try {
     const status = await post("/api/drive", {
@@ -493,6 +545,8 @@ wheelEl.addEventListener("pointermove", (event) => {
   if (delta > Math.PI) delta -= Math.PI * 2;
   if (delta < -Math.PI) delta += Math.PI * 2;
   drive.stickX = Math.max(-1, Math.min(1, wheelDrag.steer + delta / (Math.PI / 2)));
+  wheelEl.style.transformOrigin = "center center";
+  wheelEl.style.transform = `translateX(-50%) rotate(${drive.stickX * 90}deg)`;
   paintStick();
 });
 function releaseWheel() {
@@ -643,6 +697,8 @@ function rampReadouts(now) {
   const dialText = dialShown.toFixed(1);
   const liveText = dialText;
   ui.speed.textContent = dialText;
+  const fsSpeed = $("fs-speed");
+  if (fsSpeed) fsSpeed.textContent = dialText;
   paintGauge(dialShown);
   $("panel-speed").textContent = liveText;
   $("badge-speed").textContent = liveText;
@@ -658,6 +714,8 @@ function paintClock() {
   const minutes = String(now.getMinutes()).padStart(2, "0");
   const clock = $("readout-time");
   if (clock) clock.textContent = `${hours}:${minutes}`;
+  const fsClock = $("fs-time");
+  if (fsClock) fsClock.textContent = `${hours}:${minutes}`;
 }
 paintClock();
 setInterval(paintClock, 1000);
@@ -670,6 +728,10 @@ function paintBattery(level, charging) {
   const pct = Math.round(Math.max(0, Math.min(1, level)) * 100);
   fill.style.width = `${pct}%`;
   label.textContent = `${pct}%`;
+  const fsFill = $("fs-battery-fill");
+  const fsLabel = $("fs-charge");
+  if (fsFill) fsFill.style.width = `${pct}%`;
+  if (fsLabel) fsLabel.textContent = `${pct}%`;
   box.classList.toggle("is-low", pct <= 20 && !charging);
   box.setAttribute("aria-label", charging ? `Computer battery ${pct}%, charging` : `Computer battery ${pct}%`);
 }
@@ -992,6 +1054,10 @@ document.querySelectorAll("#prnd [data-mode]").forEach((button) => {
 });
 $("lights").addEventListener("click", toggleLights);
 $("cluster-light").addEventListener("click", toggleLights);
+const fsLightButton = $("fs-light");
+if (fsLightButton) fsLightButton.addEventListener("click", toggleLights);
+const fsPilotButton = $("fs-pilot");
+if (fsPilotButton) fsPilotButton.addEventListener("click", () => $("autopilot").click());
 $("ws-pilot").addEventListener("click", () => $("autopilot").click());
 $("fullscreen").addEventListener("click", () => {
   if (document.fullscreenElement) document.exitFullscreen();
@@ -1040,6 +1106,11 @@ function toggleLights() {
   if (clusterLight) {
     clusterLight.textContent = label;
     clusterLight.classList.toggle("is-on", drive.lights);
+  }
+  const fsLight = $("fs-light");
+  if (fsLight) {
+    fsLight.textContent = label;
+    fsLight.classList.toggle("is-on", drive.lights);
   }
   $("car-art").classList.toggle("lights-on", drive.lights);
   if (window.laneScene) window.laneScene.setLights(drive.lights);
@@ -1094,14 +1165,7 @@ async function takePhoto(options) {
     const image = $("shot-img");
     $("shot").hidden = false;
     image.src = url;
-    ui.media.textContent = `Photo ${data.file}`;
-    if (!direct || serial !== shotSerial) return;
-    if (!image.complete) {
-      await new Promise((resolve) => image.addEventListener("load", resolve, { once: true }));
-    }
-    if (serial !== shotSerial) return;
-    toast("Snapshot saved.");
-    clearShot();
+    if (direct) toast("Snapshot saved.");
   } catch (error) {
     toast(error.message);
   }

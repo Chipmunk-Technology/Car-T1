@@ -50,6 +50,10 @@ class JpegStream:
         self._handshake: Optional[socket.socket] = None
         self.udp_packets = 0
         self._seen_key = False
+        self._need_key = False
+        self._last_jpeg = 0.0
+        self._ffmpeg = ""
+        self._restart_at = 0.0
 
     @property
     def seq(self) -> int:
@@ -67,6 +71,7 @@ class JpegStream:
             self._seq = 0
             self._stderr.clear()
             self._seen_key = False
+            self._need_key = False
             self._cv.notify_all()
 
     def start(self, ffmpeg: str, rtsp_url: str, transport: str) -> None:
@@ -118,6 +123,8 @@ class JpegStream:
         """Ask the 6405C camera to send H.264 over UDP, then turn it into JPEG."""
         self.stop()
         self._reset_frames()
+        self._ffmpeg = ffmpeg
+        self._last_jpeg = time.monotonic()
         cmd = [
             ffmpeg,
             "-hide_banner",
@@ -174,6 +181,8 @@ class JpegStream:
         sock = self._sock
         handshake = self._handshake
         self.running = False
+        self.started = False
+        self._reset_frames()
         self._proc = None
         self._sock = None
         self._handshake = None
@@ -214,8 +223,13 @@ class JpegStream:
             return
         time.sleep(0.15)
         next_start = 0.0
-        while self._proc is proc and self._sock is listen:
+        while self._sock is listen:
             now = time.monotonic()
+            if self.udp_packets > 40 and now - self._last_jpeg > 1.2 and now - self._restart_at > 3:
+                self._restart_decoder()
+                self._restart_at = now
+                self._last_jpeg = now
+                next_start = now
             if now >= next_start:
                 try:
                     handshake.sendto(START_VIDEO, (ip, HANDSHAKE_PORT))
@@ -278,19 +292,27 @@ class JpegStream:
         return newest
 
     def _offer_frame(self, frame: bytes) -> None:
-        """Keep the UDP reader moving. A full decoder queue drops the older picture."""
+        """Keep the UDP reader moving. If the decoder falls behind, wait for the next keyframe."""
         feed = getattr(self, "_feed", None)
         if feed is None:
             return
+        key = b"\x00\x00\x00\x01\x65" in frame or b"\x00\x00\x00\x01\x67" in frame
+        if self._need_key and not key:
+            return
         if feed.full():
             try:
-                feed.get_nowait()
+                while True:
+                    feed.get_nowait()
             except queue.Empty:
                 pass
+            if not key:
+                self._need_key = True
+                return
+        self._need_key = False
         try:
             feed.put_nowait(frame)
         except queue.Full:
-            pass
+            self._need_key = not key
 
     def _write_ffmpeg(self, proc: subprocess.Popen) -> None:
         feed = self._feed
@@ -301,14 +323,74 @@ class JpegStream:
                 continue
             try:
                 proc.stdin.write(frame)
+                proc.stdin.flush()
             except OSError:
                 return
 
     def _publish(self, frame: bytes) -> None:
+        self._last_jpeg = time.monotonic()
         with self._cv:
             self._frame = frame
             self._seq += 1
             self._cv.notify_all()
+
+    def _restart_decoder(self) -> None:
+        """Replace a stuck decoder. The camera stream itself keeps running."""
+        ffmpeg = self._ffmpeg
+        if not ffmpeg:
+            return
+        cmd = [
+            ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-flags",
+            "low_delay",
+            "-fflags",
+            "discardcorrupt",
+            "-flush_packets",
+            "1",
+            "-f",
+            "h264",
+            "-i",
+            "pipe:0",
+            "-an",
+            "-vf",
+            "scale=640:-2",
+            "-q:v",
+            "12",
+            "-f",
+            "mjpeg",
+            "pipe:1",
+        ]
+        creation = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=0,
+            creationflags=creation,
+        )
+        old = self._proc
+        self._proc = proc
+        self._need_key = True
+        self._seen_key = False
+        feed = getattr(self, "_feed", None)
+        if feed is not None:
+            try:
+                while True:
+                    feed.get_nowait()
+            except queue.Empty:
+                pass
+        threading.Thread(target=self._read_stdout, args=(proc,), daemon=True).start()
+        threading.Thread(target=self._read_stderr, args=(proc,), daemon=True).start()
+        threading.Thread(target=self._write_ffmpeg, args=(proc,), daemon=True).start()
+        if old is not None and old.poll() is None:
+            try:
+                old.kill()
+            except OSError:
+                pass
 
     def _read_stdout(self, proc: subprocess.Popen) -> None:
         buf = bytearray()
