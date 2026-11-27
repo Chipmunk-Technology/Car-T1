@@ -275,11 +275,16 @@ body.layout-panel .fullscreen { right: 6.5rem; }
   pointer-events: none;
 }
 .cluster-left { align-items: flex-start; }
-.cluster-light {
+.cluster-pills {
   position: absolute;
-  z-index: 3;
+  z-index: 6;
   left: 1rem;
   bottom: 0.7rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.cluster-pill {
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(8, 9, 12, 0.72);
@@ -289,16 +294,19 @@ body.layout-panel .fullscreen { right: 6.5rem; }
   font-size: 0.72rem;
   letter-spacing: 0.04em;
 }
-.cluster-light.is-on { background: #ffe08a; color: #1c1915; }
-.cluster .ws-mode {
-  margin-top: 0.15rem;
+#cluster-light.is-on { background: #ffe08a; color: #1c1915; }
+.gauge-read #ws-mode {
+  display: block;
+  margin-top: 0.28rem;
   background: transparent;
-  color: rgba(244, 246, 248, 0.72);
+  color: #fff;
   padding: 0;
+  border-radius: 0;
   letter-spacing: 0.16em;
-  font-size: 0.68rem;
+  font-size: 0.78rem;
+  font-weight: 650;
   font-family: Bahnschrift, "Segoe UI", sans-serif;
-  text-shadow: 0 0 10px rgba(255, 255, 255, 0.28);
+  text-shadow: 0 0 10px rgba(255, 255, 255, 0.4);
 }
 .horn-meta {
   position: absolute;
@@ -492,19 +500,20 @@ body.layout-panel .fullscreen { right: 6.5rem; }
 .cluster-cam { text-align: left; }
 .cluster-gears {
   display: flex;
-  align-items: baseline;
-  gap: 0.42rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.12rem;
 }
 .cluster-gears b {
   color: rgba(244, 246, 248, 0.28);
   font-family: Bahnschrift, "Segoe UI", sans-serif;
-  font-size: 0.95rem;
+  font-size: 18px;
   font-weight: 650;
-  line-height: 1;
+  line-height: 1.05;
 }
 .cluster-gears b.is-on {
   color: #fff;
-  font-size: 1.35rem;
+  font-size: 18px;
   text-shadow: 0 0 10px rgba(255, 255, 255, 0.55);
 }
 .wheel {

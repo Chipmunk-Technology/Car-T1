@@ -489,11 +489,7 @@ class Cockpit:
         visible = bool(ssid)
         if not ssid:
             self._arm_watch()
-            return False, (
-                "No signal from WL_FPV_CAR_99278472. Other Wi-Fi is visible, so this computer's radio is working. "
-                "Turn the car off and on, wait for the flashing green light, and leave the USB cable unplugged. "
-                "This page will join the car as soon as that network appears."
-            )
+            return False, "Fail to connect the car due to the car is not switched on"
         # This car associates as an open network. A password profile will not join it.
         _install_car_profile(ssid, secured=False)
         _join_wifi(ssid)
@@ -510,10 +506,7 @@ class Cockpit:
                 return True, _current_ssid() or ssid
             _install_car_profile(ssid, secured=False)
         self._arm_watch()
-        return False, (
-            f"Saw {ssid}, but Windows did not finish joining it. "
-            "This page will keep trying while the green camera light is flashing."
-        )
+        return False, f"Fail to connect the car. This computer could not switch to {ssid}."
 
     def _arm_watch(self) -> None:
         self._watching = True
@@ -540,11 +533,7 @@ class Cockpit:
                     self._watching = False
                     return
             elif not self.linked and self._watching:
-                with self._lock:
-                    self.reason = (
-                        "Still watching for WL_FPV_CAR_99278472. "
-                        "Turn the car off and on, and wait for the flashing green light."
-                    )
+                pass
             time.sleep(8)
 
     def _schedule_relink(self, reason: str) -> None:

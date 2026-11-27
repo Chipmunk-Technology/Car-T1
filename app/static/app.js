@@ -64,6 +64,8 @@ function setGear(gear) {
   ui.pillGear.textContent = `${names[gear]} · ${GEAR_SPEED[gear].toFixed(1)} km/h`;
   const modeLabel = $("ws-mode");
   if (modeLabel) modeLabel.textContent = names[gear].toUpperCase();
+  const limitLabel = $("ws-limit");
+  if (limitLabel) limitLabel.textContent = GEAR_SPEED[gear].toFixed(1);
   $("limit-read").textContent = GEAR_SPEED[gear].toFixed(1);
   $("tile-limit").textContent = GEAR_SPEED[gear].toFixed(1);
 }
@@ -333,8 +335,10 @@ function applyStatus(status) {
   ui.pillLink.textContent = status.linked ? "Connected" : "Not connected";
   ui.pillLink.className = `pill ${status.linked ? "ok" : "bad"}`;
   ui.disconnect.disabled = !status.linked;
-  ui.connect.textContent = status.linked ? "Connected" : "Connect car";
-  ui.connect.disabled = Boolean(status.linked);
+  if (!connecting) {
+    ui.connect.textContent = status.linked ? "Connected" : "Connect car";
+    ui.connect.disabled = Boolean(status.linked);
+  }
   const videoLabel = { idle: "Camera off", starting: "Starting camera", live: "Camera on", error: "Camera problem" };
   ui.pillVideo.textContent = videoLabel[status.video] || status.video;
   ui.pillVideo.className = `pill ${status.video === "live" ? "ok" : status.video === "error" ? "bad" : "warn"}`;
@@ -351,7 +355,9 @@ function applyStatus(status) {
   $("tile-link").textContent = status.linked ? "Ready" : "Down";
   $("tile-camera").textContent = status.video === "live" ? "On" : status.video === "starting" ? "Starting" : "Off";
   const clusterCamera = $("cluster-camera");
-  if (clusterCamera) clusterCamera.textContent = status.video === "live" ? "On" : status.video === "starting" ? "…" : "Off";
+  if (clusterCamera) {
+    clusterCamera.textContent = status.video === "live" ? "鏡頭 On" : status.video === "starting" ? "鏡頭 …" : "鏡頭 Off";
+  }
   if (status.temperature && $("readout-temp")) $("readout-temp").textContent = status.temperature;
   const camNote = $("cam-note");
   if (camNote) {
@@ -609,7 +615,7 @@ function paintGauge(speed) {
   const lit = Math.max(0, Math.min(1, speed / 3));
   ticks.forEach((tick, index) => {
     const t = index / (ticks.length - 1);
-    tick.setAttribute("opacity", t <= lit ? "1" : "0.18");
+    tick.setAttribute("opacity", lit > 0 && t <= lit ? "1" : "0.18");
   });
 }
 
@@ -632,14 +638,11 @@ function rampReadouts(now) {
   if (!rampStamp) rampStamp = now;
   const dt = Math.min(0.05, (now - rampStamp) / 1000);
   rampStamp = now;
-  const modeTarget = GEAR_SPEED[drive.gear] || GEAR_SPEED[1];
-  dialShown = approachSpeed(dialShown, modeTarget, dt);
-  liveShown = approachSpeed(liveShown, liveTarget, dt);
+  dialShown = approachSpeed(dialShown, liveTarget, dt);
+  liveShown = dialShown;
   const dialText = dialShown.toFixed(1);
-  const liveText = liveShown.toFixed(1);
+  const liveText = dialText;
   ui.speed.textContent = dialText;
-  const limit = $("ws-limit");
-  if (limit) limit.textContent = dialText;
   paintGauge(dialShown);
   $("panel-speed").textContent = liveText;
   $("badge-speed").textContent = liveText;
@@ -849,17 +852,23 @@ window.addEventListener("blur", () => {
   setEstop(true);
 });
 
+let connecting = false;
+
 ui.connect.addEventListener("click", async () => {
+  connecting = true;
   ui.connect.disabled = true;
-  ui.connect.textContent = "Joining…";
+  ui.connect.textContent = "Connecting...";
   try {
     const status = await post("/api/connect", { ip: "172.16.11.1", transport: "tcp" });
+    connecting = false;
     applyStatus(status);
     if (!status.linked && status.reason) toast(status.reason);
   } catch (error) {
-    toast(error.message);
+    connecting = false;
     ui.connect.disabled = false;
     ui.connect.textContent = "Connect car";
+    if (ui.reason) ui.reason.textContent = "Fail to connect the car due to the car is not switched on";
+    toast(error.message);
   }
 });
 ui.disconnect.addEventListener("click", async () => {

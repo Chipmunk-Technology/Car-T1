@@ -84,17 +84,12 @@
             <strong id="readout-charge">—</strong>
           </div>
           <div class="cluster-side cluster-left">
-            <div class="cluster-cam">
-              <span>鏡頭</span>
-              <strong id="cluster-camera">Off</strong>
-            </div>
             <div class="cluster-gears" aria-hidden="true">
               <b data-mode="P">P</b>
               <b data-mode="R">R</b>
               <b data-mode="N" class="is-on">N</b>
               <b data-mode="D">D</b>
             </div>
-            <span class="ws-mode" id="ws-mode">SLOW</span>
           </div>
           <div class="cluster-road" id="lane-view">
             <canvas id="lane-canvas"></canvas>
@@ -107,6 +102,7 @@
             <div class="gauge-read">
               <strong id="hud-speed">0.0</strong>
               <span>km/h</span>
+              <b id="ws-mode">SLOW</b>
             </div>
             <b id="ws-limit" class="gauge-limit">1.7</b>
           </div>
@@ -161,7 +157,10 @@
             <strong id="readout-temp">—</strong>
           </span>
         </div>
-        <button type="button" class="cluster-light" id="cluster-light">Lights off</button>
+        <div class="cluster-pills">
+          <span class="cluster-pill" id="cluster-camera">鏡頭 Off</span>
+          <button type="button" class="cluster-pill" id="cluster-light">Lights off</button>
+        </div>
         <button type="button" class="ws-pilot" id="ws-pilot">Autopilot</button>
         <span class="ws-gear" id="ws-gear" hidden>N</span>
         <strong id="ws-track" hidden>Nothing playing</strong>
