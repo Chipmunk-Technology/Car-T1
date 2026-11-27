@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>6405C Drive</title>
+  <link rel="icon" href="/assets/icon.svg">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body class="layout-guide">
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">05</span>
+      <div>
+        <p class="eyebrow">WLtoys 6405C</p>
+        <h1>Drive</h1>
+      </div>
+    </div>
+    <div class="pills" id="pills">
+      <span class="pill bad" id="pill-link">Not connected</span>
+      <span class="pill" id="pill-video">Camera off</span>
+      <span class="pill" id="pill-gear">Slow · 1.7 km/h</span>
+    </div>
+    <button class="info" id="help-open" type="button" aria-label="How to use this screen">i</button>
+    <div class="layouts" role="group" aria-label="Layout">
+      <button type="button" data-layout="guide" class="is-on">Guide</button>
+      <button type="button" data-layout="panel">Panel</button>
+      <button type="button" data-layout="focus">Focus</button>
+    </div>
+    <button class="estop" id="estop" type="button">Stop car</button>
+  </header>
+
+  <main>
+    <section class="stage" id="stage">
+      <div class="stage-view">
+      <button class="fullscreen" id="fullscreen" type="button" aria-label="Full screen">
+        <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+        <svg class="fs-exit" viewBox="0 0 24 24" hidden aria-hidden="true"><path d="M8 8H3V3M16 8h5V3M8 16H3v5M16 16h5v5"/></svg>
+      </button>
+      <img id="video" alt="Live view from the car camera" hidden>
+      <div class="shot" id="clip" hidden>
+        <video id="clip-video" muted playsinline></video>
+        <button type="button" id="clip-close" class="shot-close" aria-label="Remove video">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+        <button type="button" id="clip-save" aria-label="Save video">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 19h14"/></svg>
+        </button>
+      </div>
+      <div class="shot" id="shot" hidden>
+        <img id="shot-img" alt="Snapshot from the car camera">
+        <button type="button" id="shot-close" class="shot-close" aria-label="Remove snapshot">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+        <button type="button" id="shot-save" aria-label="Save snapshot">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 19h14"/></svg>
+        </button>
+      </div>
+      <div class="veil" id="veil">
+        <p class="kicker">First drive</p>
+        <h2 id="veil-title">Connect the camera, then drive</h2>
+        <p id="veil-copy">The USB cable only charges the car. Picture and steering use the camera’s own Wi-Fi.</p>
+        <ol class="steps">
+          <li><span>1</span><div><b>Switch the car on</b><p>Seat the camera on top. Wait until its light flashes green.</p></div></li>
+          <li><span>2</span><div><b>Press Connect car</b><p>This computer joins the WL FPV CAR network by itself.</p></div></li>
+        </ol>
+      </div>
+      <p class="rec-dot" id="rec-dot" hidden>Recording</p>
+      <iframe id="map-frame" title="Map of this computer" hidden></iframe>
+      <div class="map-pin" id="map-pin" hidden></div>
+      <div class="map-label">
+        <strong>6405C</strong>
+        <span id="map-place">Camera Wi-Fi</span>
+        <button type="button" class="text" id="locate">Use this computer’s location</button>
+        <span id="locate-note"></span>
+        <p class="cam-note" id="cam-note"></p>
+      </div>
+      <div class="map-badge" id="map-badge"><b id="badge-speed">0.0</b><small>km/h</small></div>
+      </div>
+      <div class="cockpit" aria-label="Steering wheel and drive display">
+        <div class="cluster">
+          <div class="cluster-bat" id="readout-battery" aria-label="Battery of this computer">
+            <span class="bat" aria-hidden="true"><span class="bat-fill" id="battery-fill"></span></span>
+            <strong id="readout-charge">—</strong>
+          </div>
+          <div class="cluster-side cluster-left">
+            <div class="cluster-cam">
+              <span>鏡頭</span>
+              <strong id="cluster-camera">Off</strong>
+            </div>
+            <div class="cluster-gears" aria-hidden="true">
+              <b data-mode="P">P</b>
+              <b data-mode="R">R</b>
+              <b data-mode="N" class="is-on">N</b>
+              <b data-mode="D">D</b>
+            </div>
+            <span class="ws-mode" id="ws-mode">SLOW</span>
+          </div>
+          <div class="cluster-road" id="lane-view">
+            <canvas id="lane-canvas"></canvas>
+            <p class="route-wait" id="route-wait">Camera off</p>
+          </div>
+          <div class="cluster-gauge" aria-label="Speed">
+            <svg viewBox="0 0 160 160" id="gauge-svg">
+              <g id="gauge-ticks"></g>
+            </svg>
+            <div class="gauge-read">
+              <strong id="hud-speed">0.0</strong>
+              <span>km/h</span>
+            </div>
+            <b id="ws-limit" class="gauge-limit">1.7</b>
+          </div>
+        </div>
+        <div class="wheel" id="wheel">
+          <svg viewBox="0 0 260 260" aria-hidden="true">
+            <defs>
+              <radialGradient id="leather" cx="36%" cy="28%" r="72%">
+                <stop offset="0%" stop-color="#6a6a6a"/>
+                <stop offset="28%" stop-color="#2e2e2e"/>
+                <stop offset="62%" stop-color="#161616"/>
+                <stop offset="100%" stop-color="#070707"/>
+              </radialGradient>
+              <linearGradient id="spoke-metal" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#5c5c5c"/>
+                <stop offset="42%" stop-color="#2a2a2a"/>
+                <stop offset="100%" stop-color="#101010"/>
+              </linearGradient>
+              <radialGradient id="hub-face" cx="38%" cy="32%" r="68%">
+                <stop offset="0%" stop-color="#4a4a4a"/>
+                <stop offset="55%" stop-color="#1c1c1c"/>
+                <stop offset="100%" stop-color="#090909"/>
+              </radialGradient>
+              <filter id="rim-shade" x="-15%" y="-15%" width="130%" height="130%">
+                <feDropShadow dx="0" dy="7" stdDeviation="4" flood-color="#000" flood-opacity="0.55"/>
+              </filter>
+            </defs>
+            <ellipse cx="130" cy="220" rx="86" ry="9" fill="rgba(0,0,0,0.35)"/>
+            <g filter="url(#rim-shade)">
+              <circle cx="130" cy="130" r="104" fill="none" stroke="#050505" stroke-width="10"/>
+              <circle cx="130" cy="130" r="96" fill="none" stroke="url(#leather)" stroke-width="28"/>
+              <circle cx="130" cy="130" r="109" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.4"/>
+              <path d="M58 92 A84 84 0 0 1 202 92" fill="none" stroke="rgba(255,255,255,0.42)" stroke-width="2.4" stroke-linecap="round"/>
+              <circle cx="130" cy="130" r="82" fill="none" stroke="rgba(0,0,0,0.72)" stroke-width="3"/>
+              <circle cx="130" cy="130" r="96" fill="none" stroke="rgba(214,196,166,0.55)" stroke-width="1.15" stroke-dasharray="1.6 4.6"/>
+              <path d="M118 122 C96 124 70 132 46 144 C58 156 86 152 112 142 Z" fill="url(#spoke-metal)"/>
+              <path d="M142 122 C164 124 190 132 214 144 C202 156 174 152 148 142 Z" fill="url(#spoke-metal)"/>
+              <path d="M118 138 C114 166 112 192 108 212 L152 212 C148 192 146 166 142 138 Z" fill="url(#spoke-metal)"/>
+              <path d="M122 134 H46" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+              <path d="M138 134 H214" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+              <circle cx="130" cy="130" r="36" fill="#0c0c0c"/>
+              <circle cx="130" cy="130" r="31" fill="url(#hub-face)" stroke="#3d3d3d" stroke-width="2"/>
+              <circle cx="130" cy="130" r="22" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+              <path d="M122 130 h16 M130 122 v16" stroke="rgba(255,255,255,0.28)" stroke-width="1.3" stroke-linecap="round"/>
+            </g>
+          </svg>
+        </div>
+        <div class="horn-meta">
+          <strong id="readout-time" class="horn-time">--:--</strong>
+          <span class="horn-temp">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17h10a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.7-1.4A3.2 3.2 0 0 0 7 17z"/></svg>
+            <strong id="readout-temp">—</strong>
+          </span>
+        </div>
+        <button type="button" class="cluster-light" id="cluster-light">Lights off</button>
+        <button type="button" class="ws-pilot" id="ws-pilot">Autopilot</button>
+        <span class="ws-gear" id="ws-gear" hidden>N</span>
+        <strong id="ws-track" hidden>Nothing playing</strong>
+        <div class="bars">
+          <b id="steer-read">0</b>
+          <i id="steer-bar"></i>
+          <b id="throttle-read">0</b>
+          <i id="throttle-bar"></i>
+        </div>
+      </div>
+    </section>
+
+    <aside>
+      <section class="card connect-card">
+        <h2>Connection</h2>
+        <div class="row">
+          <button class="primary" id="connect" type="button">Connect car</button>
+          <button id="disconnect" type="button" disabled>Disconnect</button>
+        </div>
+        <p class="note" id="reason">Press Connect car. This computer will join the car Wi-Fi.</p>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <h2>Steering</h2>
+          <span class="hint">Drag, or use W A S D</span>
+        </header>
+        <div class="stick-wrap">
+          <span class="axis up">Forward</span>
+          <span class="axis left">Left</span>
+          <div id="stick" class="stick" role="slider" aria-label="Steering and throttle" aria-valuemin="-1" aria-valuemax="1" tabindex="0">
+            <div id="knob" class="knob"></div>
+          </div>
+          <span class="axis right">Right</span>
+          <span class="axis down">Back</span>
+        </div>
+        <p class="speed-label">Speed</p>
+        <div class="gears" role="group" aria-label="Speed">
+          <button type="button" data-gear="1" class="gear is-on">Slow<small>1.7 km/h</small></button>
+          <button type="button" data-gear="2" class="gear">Cruise<small>2.5 km/h</small></button>
+          <button type="button" data-gear="3" class="gear">Fast<small>3.0 km/h</small></button>
+        </div>
+        <label class="check">
+          <input id="invert" type="checkbox">
+          <span>Swap left and right</span>
+        </label>
+        <div class="row">
+          <button id="snap" type="button">Save photo</button>
+          <button id="record" type="button" disabled>Record video</button>
+        </div>
+        <div class="row" id="record-controls" hidden>
+          <button type="button" id="record-pause">Pause</button>
+          <button type="button" id="record-stop">Stop</button>
+          <span id="record-left">30s</span>
+        </div>
+        <p class="note" id="media-note">Photos and videos are saved on this computer.</p>
+      </section>
+
+      <section class="card help">
+        <h2>While you drive</h2>
+        <p><kbd>Space</kbd> stops the car and holds it. Press Drive again before moving. A gamepad left stick steers. The B button stops the car.</p>
+        <button class="resume" id="reset-stop" type="button" hidden>Drive again</button>
+      </section>
+    </aside>
+
+    <section class="tiles" aria-label="Car status">
+      <article class="tile">
+        <h3>Driving</h3>
+        <strong id="tile-speed">0.0</strong>
+        <span>km/h</span>
+      </article>
+      <article class="tile">
+        <h3>Camera</h3>
+        <strong id="tile-camera">Off</strong>
+        <span>720p view</span>
+      </article>
+      <article class="tile">
+        <h3>Link</h3>
+        <strong id="tile-link">Down</strong>
+        <button class="text" id="panel-scan" type="button">Find Wi-Fi</button>
+      </article>
+      <article class="tile">
+        <h3>Steer</h3>
+        <strong id="tile-steer">Center</strong>
+        <span>Left stick or wheel</span>
+      </article>
+      <article class="tile">
+        <h3>Limit</h3>
+        <strong id="tile-limit">1.7</strong>
+        <span>km/h</span>
+      </article>
+      <article class="tile">
+        <h3>Picture</h3>
+        <div class="tile-actions">
+          <button type="button" id="panel-snap">Photo</button>
+          <button type="button" id="panel-record">Video</button>
+        </div>
+      </article>
+      <article class="tile tile-wide">
+        <h3>Keyboard</h3>
+        <div class="keypad" aria-label="Keyboard drive">
+          <div class="key-cluster">
+            <span class="cluster-label">Letters</span>
+            <div class="key-grid">
+              <button type="button" data-drive="KeyW">W</button>
+              <button type="button" data-drive="KeyA">A</button>
+              <button type="button" data-drive="KeyS">S</button>
+              <button type="button" data-drive="KeyD">D</button>
+            </div>
+          </div>
+          <div class="key-cluster">
+            <span class="cluster-label">Arrows</span>
+            <div class="key-grid">
+              <button type="button" data-drive="ArrowUp">↑</button>
+              <button type="button" data-drive="ArrowLeft">←</button>
+              <button type="button" data-drive="ArrowDown">↓</button>
+              <button type="button" data-drive="ArrowRight">→</button>
+            </div>
+          </div>
+          <button type="button" data-drive="Space" class="key-park">Park</button>
+        </div>
+        <p>Hold a letter or an arrow. Space lights the Park key and holds the car.</p>
+      </article>
+    </section>
+
+    <section class="hero" aria-label="Car panel">
+      <div class="hero-tools">
+        <div class="limit-dial" aria-label="Speed limit">
+          <button type="button" id="limit-down" aria-label="Slower limit">−</button>
+          <div><b id="limit-read">1.7</b><small>limit</small></div>
+          <button type="button" id="limit-up" aria-label="Faster limit">+</button>
+        </div>
+        <div class="prnd-wrap">
+          <div class="prnd" id="prnd" aria-label="Direction">
+            <button type="button" data-mode="P" title="Park. The car stays stopped.">P</button>
+            <button type="button" data-mode="R" title="Reverse. Hold S or the down arrow.">R</button>
+            <button type="button" data-mode="N" title="Neutral. No throttle.">N</button>
+            <button type="button" data-mode="D" title="Drive. Hold W or the up arrow.">D</button>
+          </div>
+          <p class="gear-legend">P park · R reverse · N neutral · D drive</p>
+        </div>
+      </div>
+      <div class="car-art" id="car-art">
+        <svg viewBox="0 0 220 360" aria-hidden="true">
+          <rect x="18" y="62" width="28" height="58" rx="10" fill="#1c1c1c"/>
+          <rect x="174" y="62" width="28" height="58" rx="10" fill="#1c1c1c"/>
+          <rect x="18" y="236" width="28" height="58" rx="10" fill="#1c1c1c"/>
+          <rect x="174" y="236" width="28" height="58" rx="10" fill="#1c1c1c"/>
+          <rect x="42" y="28" width="136" height="304" rx="36" fill="#f26a1d"/>
+          <rect x="58" y="78" width="104" height="168" rx="16" fill="#f7f8fb"/>
+          <rect x="70" y="96" width="34" height="46" rx="6" fill="#243044"/>
+          <rect x="116" y="96" width="34" height="46" rx="6" fill="#243044"/>
+          <rect x="70" y="168" width="34" height="46" rx="6" fill="#243044"/>
+          <rect x="116" y="168" width="34" height="46" rx="6" fill="#243044"/>
+          <rect x="78" y="118" width="64" height="46" rx="8" fill="#2b2b2b"/>
+          <circle cx="110" cy="148" r="12" fill="#111"/>
+          <circle cx="110" cy="148" r="5" fill="#6d7784"/>
+          <rect x="108" y="8" width="4" height="28" rx="2" fill="#2b2b2b"/>
+          <ellipse class="lamp" cx="78" cy="46" rx="10" ry="5" fill="#5c5348"/>
+          <ellipse class="lamp" cx="142" cy="46" rx="10" ry="5" fill="#5c5348"/>
+          <rect class="tail" x="86" y="292" width="48" height="8" rx="3" fill="#7a3030"/>
+        </svg>
+      </div>
+      <p class="hero-speed"><strong id="panel-speed">0.0</strong><span>km/h</span></p>
+      <button class="valet" id="valet" type="button">Connect car</button>
+      <button class="autopilot" id="autopilot" type="button">Autopilot</button>
+      <p class="auto-note" id="auto-note"></p>
+      <button class="lights" id="lights" type="button">Lights off</button>
+    </section>
+
+    <section class="card sound-card" id="sound-card">
+      <header class="card-head">
+        <h2>Listen</h2>
+        <div class="sound-tabs" role="group" aria-label="Audio source">
+          <button type="button" data-sound="radio" class="is-on">Radio</button>
+          <button type="button" data-sound="youtube">YouTube</button>
+        </div>
+      </header>
+      <p class="note">This plays on the computer. The car’s own Wi-Fi has no internet, so radio and YouTube need your normal network.</p>
+      <div id="radio-panel">
+        <div class="station-list" id="station-list"></div>
+        <label class="field">
+          <span>Or a stream address</span>
+          <input id="radio-custom" placeholder="https://example.com/stream.mp3" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="row sound-controls">
+          <button type="button" class="primary" id="radio-play">Play</button>
+          <button type="button" id="radio-stop">Stop</button>
+          <label class="volume">Volume <input id="radio-volume" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+        </div>
+        <p class="note" id="radio-now">Choose a station.</p>
+        <audio id="radio-audio" preload="none"></audio>
+      </div>
+      <div id="youtube-panel" hidden>
+        <label class="field">
+          <span>Playlist or video link</span>
+          <input id="yt-url" placeholder="https://www.youtube.com/playlist?list=…" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="row">
+          <button type="button" class="primary" id="yt-load">Play</button>
+          <button type="button" id="yt-clear">Clear</button>
+        </div>
+        <p class="note" id="yt-note">Paste a YouTube playlist or a single video. Next and previous stay on the player.</p>
+        <div class="yt-frame" id="yt-frame"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="telemetry">
+    <span id="tel-packets">Commands 0</span>
+    <span id="tel-frames">Pictures 0</span>
+    <span id="tel-rtsp">rtsp://172.16.11.1/live/ch00_1</span>
+  </footer>
+  <section class="media-dock" id="media-dock" hidden>
+    <div class="media-view">
+      <img id="photo-preview" alt="Photo review" hidden>
+      <video id="video-preview" hidden playsinline></video>
+      <p id="media-state">Ready</p>
+    </div>
+    <div class="media-actions">
+      <button type="button" id="media-rec">Rec</button>
+      <button type="button" id="media-pause">Pause</button>
+      <button type="button" id="media-stop">Stop</button>
+      <button type="button" id="media-play">Play</button>
+      <a id="media-open" href="#" download>Save</a>
+      <button type="button" id="media-close">Close</button>
+    </div>
+    <p class="media-help">C takes a photo. V starts and stops video. Review it here, then pause, play, or save.</p>
+  </section>
+  <dialog id="help-book" aria-labelledby="help-title">
+    <div class="help-top">
+      <div>
+        <p class="eyebrow">6405C Drive</p>
+        <h2 id="help-title">How to play</h2>
+      </div>
+      <button type="button" id="help-close" aria-label="Close">×</button>
+    </div>
+    <div class="help-body">
+      <article class="help-page">
+        <img src="/guide/panel.png" alt="The full Panel screen">
+        <div>
+          <p class="kicker">Step 1</p>
+          <h3>Start on Panel</h3>
+          <p>Choose <b>Panel</b> at the top. This is the driving board. <b>Guide</b> is the first-time checklist. <b>Focus</b> makes the camera larger.</p>
+          <p><b>Stop car</b> parks immediately. It turns into <b>Stopped</b> until you drive again.</p>
+        </div>
+      </article>
+      <article class="help-page" hidden>
+        <img src="/guide/map.png" alt="The map and camera area">
+        <div>
+          <p class="kicker">Step 2</p>
+          <h3>Connect the car</h3>
+          <p>Switch the 6405C on and wait until the roof camera light flashes green. Join the Wi-Fi name that starts with <b>WL FPV CAR</b>. The password is the last 8 characters.</p>
+          <p>Press <b>Connect car</b> under the orange car. <b>Find Wi-Fi</b> on the Link card looks for that network. <b>Use this computer’s location</b> marks where this PC is, not a GPS on the car.</p>
+        </div>
+      </article>
+      <article class="help-page" hidden>
+        <img src="/guide/cards.png" alt="The status cards">
+        <div>
+          <p class="kicker">Step 3</p>
+          <h3>Read the cards</h3>
+          <ul>
+            <li><b>Driving</b> is the speed you are asking for, in km/h.</li>
+            <li><b>Camera</b> is Off, Starting, or On. The 720p view replaces the map when it starts.</li>
+            <li><b>Link</b> is Down until this PC is on the car Wi-Fi.</li>
+            <li><b>Steer</b> shows Left, Center, or Right.</li>
+            <li><b>Limit</b> is the top speed: 1.7, 2.5, or 3.0 km/h.</li>
+            <li><b>Photo</b> and <b>Video</b> capture the camera. Keys: <b>C</b> photo, <b>V</b> video. The wheel’s <b>RT / R2</b> button takes the photo too.</li>
+          </ul>
+        </div>
+      </article>
+      <article class="help-page" hidden>
+        <img src="/guide/keys.png" alt="The keyboard groups">
+        <div>
+          <p class="kicker">Step 4</p>
+          <h3>Drive with the keyboard</h3>
+          <p>Letters stay in one group. Arrows stay in another. Hold the key. You do not need to click the wheel first.</p>
+          <ul>
+            <li><b>W</b> or <b>↑</b> drives forward and selects D.</li>
+            <li><b>S</b> or <b>↓</b> reverses and selects R.</li>
+            <li><b>A</b> or <b>←</b> steers left. <b>D</b> or <b>→</b> steers right.</li>
+            <li><b>Space</b> lights <b>Park</b> and holds the car. <b>Q</b> does the same.</li>
+          </ul>
+        </div>
+      </article>
+      <article class="help-page" hidden>
+        <img src="/guide/drive.png" alt="Speed, direction, lights, and connect">
+        <div>
+          <p class="kicker">Step 5</p>
+          <h3>Use the right side</h3>
+          <ul>
+            <li><b>−</b> and <b>+</b> change the speed limit.</li>
+            <li><b>P</b> park, stop and hold. <b>R</b> reverse. <b>N</b> neutral, pedals do nothing. <b>D</b> drive forward.</li>
+            <li>The keys also move P, R, and D. W selects D. S selects R. Space selects P. Click a letter to choose it yourself.</li>
+            <li>The orange car turns, moves forward, and moves back as you drive. <b>Lights</b> or <b>L</b> switches the headlights on the drawing.</li>
+            <li>The big number is the speed you are commanding.</li>
+          </ul>
+        </div>
+      </article>
+      <article class="help-page" hidden>
+        <img src="/guide/cards.png" alt="Photo and Video buttons">
+        <div>
+          <p class="kicker">Step 6</p>
+          <h3>Photo and video</h3>
+          <p>Press <b>C</b> or <b>Photo</b>. A review opens with the picture. <b>Save</b> keeps the file already stored on this computer. <b>Close</b> hides the review. On the PXN wheel, press <b>RT / R2</b> once to save the photo straight to this computer. The review then leaves the corner. Press <b>RT / R2</b> twice to delete that photo.</p>
+          <p>Press <b>V</b> or <b>Video</b> to record. In the review panel use <b>Pause</b>, <b>Resume</b>, <b>Stop</b>, then <b>Play</b> to watch the clip and <b>Save</b> to keep it.</p>
+        </div>
+      </article>
+      <article class="help-page" hidden>
+        <img src="/guide/panel.png" alt="The whole board, ready to drive">
+        <div>
+          <p class="kicker">Step 7</p>
+          <h3>A short drive</h3>
+          <ol>
+            <li>Camera light flashing green, then join its Wi-Fi.</li>
+            <li>Press <b>Connect car</b>.</li>
+            <li>Press <b>D</b>, or just hold <b>W</b>.</li>
+            <li>Steer with <b>A</b> and <b>D</b>. Watch the car on the right follow you.</li>
+            <li>Press <b>Space</b> to park.</li>
+            <li>Press <b>C</b> for a photo or <b>V</b> for video, then review it.</li>
+          </ol>
+        </div>
+      </article>
+    </div>
+    <div class="help-foot">
+      <button type="button" id="help-prev">Back</button>
+      <span id="help-count">1 / 7</span>
+      <button type="button" class="primary" id="help-next">Next</button>
+    </div>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script src="/app.js"></script>
+  <script type="module" src="/lane.js"></script>
+</body>
+</html>
