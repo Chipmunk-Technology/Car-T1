@@ -604,7 +604,10 @@ def _car_link_preset():
     """
     import ctypes
 
-    from winsdk.windows.devices.bluetooth import BluetoothLEPreferredConnectionParameters
+    try:
+        from winsdk.windows.devices.bluetooth import BluetoothLEPreferredConnectionParameters
+    except ImportError:
+        return None
 
     preset = BluetoothLEPreferredConnectionParameters.power_optimized
     native = (ctypes.c_uint64 * 8).from_address(id(preset))[3]
@@ -2172,10 +2175,14 @@ class Cockpit:
         """Keep the car list current. The dropdown shows a Bluetooth car as soon as it advertises."""
         import asyncio
 
-        from winsdk.windows.devices.bluetooth.advertisement import (
-            BluetoothLEAdvertisementWatcher,
-            BluetoothLEScanningMode,
-        )
+        try:
+            from winsdk.windows.devices.bluetooth.advertisement import (
+                BluetoothLEAdvertisementWatcher,
+                BluetoothLEScanningMode,
+            )
+        except ImportError:
+            self._stop.wait()
+            return
 
         async def listen() -> list[tuple[str, str, int]]:
             watcher = BluetoothLEAdvertisementWatcher()

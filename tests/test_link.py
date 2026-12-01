@@ -10,7 +10,13 @@ from app.server import (
     _valid_pair_reply,
 )
 
+try:
+    import winsdk  # noqa: F401
+except ImportError:
+    winsdk = None
 
+
+@unittest.skipUnless(winsdk is not None, "winsdk is Windows-only")
 class CarLinkPresetTests(unittest.TestCase):
     def test_power_preset_is_rewritten_to_the_cars_interval(self):
         preset = _car_link_preset()
