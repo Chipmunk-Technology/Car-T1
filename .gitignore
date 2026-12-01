@@ -1,5 +1,7 @@
 __pycache__/
 *.pyc
 captures/
+.voice-cursor-key
+.voice-agent/
 .venv/
 node_modules/

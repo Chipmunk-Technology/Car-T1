@@ -12,7 +12,10 @@
     <div class="brand">
       <span class="mark" aria-hidden="true">05</span>
       <div>
-        <p class="eyebrow">WLtoys 6405C</p>
+        <label class="eyebrow" for="car-select">Car</label>
+        <select id="car-select" class="car-select" aria-label="Choose a car">
+          <option value="wltoys-6405c">WLtoys 6405C · Wi-Fi</option>
+        </select>
         <h1>Drive</h1>
       </div>
     </div>
@@ -42,22 +45,23 @@
         <p class="kicker">First drive</p>
         <h2 id="veil-title">Connect the camera, then drive</h2>
         <p id="veil-copy">The USB cable only charges the car. Picture and steering use the camera’s own Wi-Fi.</p>
-        <ol class="steps">
-          <li><span>1</span><div><b>Switch the car on</b><p>Seat the camera on top. Wait until its light flashes green.</p></div></li>
-          <li><span>2</span><div><b>Press Connect car</b><p>This computer joins the WL FPV CAR network by itself.</p></div></li>
+        <ol class="steps" id="setup-steps">
+          <li><span>1</span><div><b id="step1-title">Switch the car on</b><p id="step1-copy">Seat the camera on top. Wait until its light flashes green.</p></div></li>
+          <li><span>2</span><div><b id="step2-title">Press Connect car</b><p id="step2-copy">This computer joins the WL FPV CAR network by itself.</p></div></li>
         </ol>
       </div>
-      <p class="rec-dot" id="rec-dot" hidden>Recording</p>
+      <p class="rec-dot" id="rec-dot" hidden>Rec</p>
+      <p class="pxn-name" id="pxn-name" hidden></p>
       <iframe id="map-frame" title="Map of this computer" hidden></iframe>
       <div class="map-pin" id="map-pin" hidden></div>
       <div class="map-label">
-        <strong>6405C</strong>
+        <strong id="map-car">6405C</strong>
         <span id="map-place">Camera Wi-Fi</span>
         <button type="button" class="text" id="locate">Use this computer’s location</button>
         <span id="locate-note"></span>
         <p class="cam-note" id="cam-note"></p>
       </div>
-      <div class="map-badge" id="map-badge"><b id="badge-speed">0.0</b><small>km/h</small></div>
+      <div class="map-badge" id="map-badge"><b id="badge-speed">0.0</b><small class="speed-unit">km/h</small></div>
       </div>
       <div class="cockpit" aria-label="Steering wheel and drive display">
         <div class="cluster">
@@ -73,22 +77,23 @@
               <b data-mode="D"><span>D</span><span class="gear-name">Drive</span></b>
             </div>
           </div>
-          <div class="cluster-road" id="lane-view">
-            <canvas id="lane-canvas"></canvas>
-            <p class="route-wait" id="route-wait">Camera off</p>
-          </div>
           <div class="cluster-gauge" aria-label="Speed">
             <svg viewBox="0 0 160 160" id="gauge-svg">
               <g id="gauge-ticks"></g>
             </svg>
             <div class="gauge-read">
               <strong id="hud-speed">0.0</strong>
-              <span>km/h</span>
+              <span class="speed-unit">km/h</span>
               <b id="ws-mode">SLOW</b>
             </div>
           </div>
         </div>
         <div class="wheel" id="wheel">
+          <div class="cluster-road" id="lane-view">
+            <canvas id="lane-canvas"></canvas>
+          </div>
+          <p class="route-wait" id="route-wait">Camera off</p>
+          <p class="road-note" id="road-note" hidden></p>
           <svg viewBox="0 0 260 260" aria-hidden="true">
             <defs>
               <radialGradient id="leather" cx="36%" cy="28%" r="72%">
@@ -141,8 +146,16 @@
         <div class="cluster-pills">
           <span class="cluster-pill" id="cluster-camera">鏡頭 Off</span>
           <button type="button" class="cluster-pill" id="cluster-light">Lights off</button>
+          <button type="button" class="cluster-pill" id="ws-smart">Smart Mode</button>
         </div>
-        <button type="button" class="ws-pilot" id="ws-pilot">Autopilot</button>
+        <div class="rec-pad" id="rec-pad" hidden>
+          <button type="button" data-rec="rec" class="is-picked"><span>Rec</span></button>
+          <button type="button" data-rec="pause"><span>Pause</span></button>
+          <button type="button" data-rec="play"><span>Play</span></button>
+        </div>
+        <div class="cockpit-actions">
+          <button type="button" class="ws-pilot" id="ws-pilot">Autopilot</button>
+        </div>
         <span class="ws-gear" id="ws-gear" hidden>N</span>
         <strong id="ws-track" hidden>Nothing playing</strong>
         <div class="bars">
@@ -171,7 +184,7 @@
         </div>
         <div class="fs-speed">
           <strong id="fs-speed">0.0</strong>
-          <span>km/h</span>
+          <span class="speed-unit">km/h</span>
           <b id="fs-mode">SLOW</b>
         </div>
         <div class="fs-right">
@@ -185,6 +198,7 @@
           </div>
           <div class="fs-actions">
             <button type="button" id="fs-light" class="fs-pill">Lights off</button>
+            <button type="button" id="fs-smart" class="fs-pill">Smart Mode</button>
             <button type="button" id="fs-pilot" class="fs-pill">Autopilot</button>
           </div>
         </div>
@@ -202,12 +216,64 @@
 
     <aside>
       <section class="card connect-card">
-        <h2>Connection</h2>
-        <div class="row">
+        <header class="card-head connect-head">
+          <h2>Connection</h2>
+          <span class="link-lamps" id="link-lamps" aria-label="Connection light">
+            <i class="lamp lamp-grey is-lit" title="Waiting"></i>
+            <i class="lamp lamp-red" title="Cannot reach the car"></i>
+            <i class="lamp lamp-green" title="Connected"></i>
+          </span>
+        </header>
+        <div class="row connect-actions">
           <button class="primary" id="connect" type="button">Connect car</button>
           <button id="disconnect" type="button" disabled>Disconnect</button>
         </div>
         <p class="note" id="reason">Press Connect car. This computer will join the car Wi-Fi.</p>
+      </section>
+
+      <section class="card" id="voice-card">
+        <header class="card-head">
+          <h2>Voice</h2>
+          <span class="hint" id="voice-state">Ready</span>
+        </header>
+        <label class="field">Cursor key
+          <input id="voice-key" type="password" autocomplete="off" placeholder="cursor_...">
+        </label>
+        <div class="row">
+          <button type="button" id="voice-connect">Load models</button>
+        </div>
+        <p class="note" id="voice-key-note">Paste a Cursor API key, then press Load models.</p>
+        <label class="field">Model
+          <select id="voice-model">
+            <option value="cockpit">Cockpit skills, on this computer</option>
+          </select>
+        </label>
+        <label class="field">Listens in
+          <select id="voice-lang">
+            <option value="zh-CN">普通话</option>
+            <option value="zh-TW">繁體中文</option>
+            <option value="en-US">English</option>
+          </select>
+        </label>
+        <div class="row">
+          <button class="primary" id="voice-talk" type="button">Talk</button>
+        </div>
+        <div class="voice-log" id="voice-log" aria-live="polite">
+          <p class="note">Press Talk, then speak. This computer listens and answers out loud.</p>
+        </div>
+        <div class="skills" role="group" aria-label="Voice skills">
+          <button type="button" data-skill="status">Status</button>
+          <button type="button" data-skill="connect">Connect</button>
+          <button type="button" data-skill="stop">Stop</button>
+          <button type="button" data-skill="forward">Forward</button>
+          <button type="button" data-skill="back">Back</button>
+          <button type="button" data-skill="left">Left</button>
+          <button type="button" data-skill="right">Right</button>
+          <button type="button" data-skill="lights on">Lights</button>
+          <button type="button" data-skill="slow">Slow</button>
+          <button type="button" data-skill="cruise">Cruise</button>
+          <button type="button" data-skill="fast">Fast</button>
+        </div>
       </section>
 
       <section class="card">
@@ -224,14 +290,23 @@
           <span class="axis right">Right</span>
           <span class="axis down">Back</span>
         </div>
-        <p class="speed-label">Speed</p>
+        <div class="speed-head">
+          <p class="speed-label">Speed</p>
+          <div class="unit-toggle">
+            <button type="button" class="unit-name" id="unit-mh">m/m</button>
+            <button type="button" id="unit-toggle" class="unit-switch is-kmh" role="switch" aria-checked="true" aria-label="Speed unit, kilometers per hour">
+              <span class="unit-knob"></span>
+            </button>
+            <button type="button" class="unit-name is-on" id="unit-kmh">km/h</button>
+          </div>
+        </div>
         <div class="gears" role="group" aria-label="Speed">
-          <button type="button" data-gear="1" class="gear is-on">Slow<small>1.7 km/h</small></button>
-          <button type="button" data-gear="2" class="gear">Cruise<small>2.5 km/h</small></button>
-          <button type="button" data-gear="3" class="gear">Fast<small>3.0 km/h</small></button>
+          <button type="button" data-gear="1" class="gear is-on">Slow<small>1.7 <span class="speed-unit">km/h</span></small></button>
+          <button type="button" data-gear="2" class="gear">Cruise<small>2.5 <span class="speed-unit">km/h</span></small></button>
+          <button type="button" data-gear="3" class="gear">Fast<small>3.0 <span class="speed-unit">km/h</span></small></button>
         </div>
         <div class="row">
-          <button id="snap" type="button">Save photo</button>
+          <button id="snap" type="button" disabled>Save photo</button>
           <button id="record" type="button" disabled>Record video</button>
         </div>
         <div class="row" id="record-controls" hidden>
@@ -254,7 +329,7 @@
       <article class="tile">
         <h3>Driving</h3>
         <strong id="tile-speed">0.0</strong>
-        <span>km/h</span>
+        <span class="speed-unit">km/h</span>
       </article>
       <article class="tile">
         <h3>Camera</h3>
@@ -274,13 +349,13 @@
       <article class="tile">
         <h3>Limit</h3>
         <strong id="tile-limit">1.7</strong>
-        <span>km/h</span>
+        <span class="speed-unit">km/h</span>
       </article>
       <article class="tile">
         <h3>Picture</h3>
         <div class="tile-actions">
-          <button type="button" id="panel-snap">Photo</button>
-          <button type="button" id="panel-record">Video</button>
+          <button type="button" id="panel-snap" disabled>Photo</button>
+          <button type="button" id="panel-record" disabled>Video</button>
         </div>
       </article>
       <article class="tile tile-wide">
@@ -348,7 +423,7 @@
           <rect class="tail" x="86" y="292" width="48" height="8" rx="3" fill="#7a3030"/>
         </svg>
       </div>
-      <p class="hero-speed"><strong id="panel-speed">0.0</strong><span>km/h</span></p>
+      <p class="hero-speed"><strong id="panel-speed">0.0</strong><span class="speed-unit">km/h</span></p>
       <button class="valet" id="valet" type="button">Connect car</button>
       <button class="autopilot" id="autopilot" type="button">Autopilot</button>
       <p class="auto-note" id="auto-note"></p>
@@ -447,11 +522,11 @@
           <p class="kicker">Step 3</p>
           <h3>Read the cards</h3>
           <ul>
-            <li><b>Driving</b> is the speed you are asking for, in km/h.</li>
+            <li><b>Driving</b> is the speed you are asking for. The switch on Steering chooses m/m or km/h.</li>
             <li><b>Camera</b> is Off, Starting, or On. The 720p view replaces the map when it starts.</li>
             <li><b>Link</b> is Down until this PC is on the car Wi-Fi.</li>
             <li><b>Steer</b> shows Left, Center, or Right.</li>
-            <li><b>Limit</b> is the top speed: 1.7, 2.5, or 3.0 km/h.</li>
+            <li><b>Limit</b> is the top speed: 1.7, 2.5, or 3.0. Left on the switch is meters per minute. Right is km/h.</li>
             <li><b>Photo</b> and <b>Video</b> capture the camera. Keys: <b>C</b> photo, <b>V</b> video. The wheel’s <b>RT / R2</b> button takes the photo too.</li>
           </ul>
         </div>

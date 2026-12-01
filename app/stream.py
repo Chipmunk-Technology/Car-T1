@@ -22,6 +22,49 @@ FRAME_MAGIC = 0x5AA56CC6
 SPS_PPS = bytes.fromhex("000000016742001f963540a00b74dc040404080000000168ce31b2")
 
 
+def h264_jpeg_cmd(ffmpeg: str) -> list[str]:
+    """Decode the camera's raw H.264 pipe into JPEGs that flush while it stays open.
+
+    A tiny probesize makes this ffmpeg build decode in memory and write nothing
+    until the pipe closes, so the page sits on "Starting" with packets flowing.
+    64KB is enough to see the first keyframe and still release pictures live.
+    """
+    return [
+        ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-flags",
+        "low_delay",
+        "-fflags",
+        "discardcorrupt",
+        "-probesize",
+        "65536",
+        "-analyzeduration",
+        "0",
+        # Raw H.264 has no timestamps. Without a frame rate every picture is
+        # stamped at time 0 and the scale filter drops it, so the page stays blank.
+        "-framerate",
+        "20",
+        "-f",
+        "h264",
+        "-i",
+        "pipe:0",
+        "-an",
+        "-vf",
+        "scale=640:-2",
+        "-q:v",
+        "12",
+        "-fps_mode",
+        "passthrough",
+        "-flush_packets",
+        "1",
+        "-f",
+        "mjpeg",
+        "pipe:1",
+    ]
+
+
 def find_ffmpeg() -> Optional[str]:
     found = shutil.which("ffmpeg")
     if found:
@@ -49,11 +92,15 @@ class JpegStream:
         self._sock: Optional[socket.socket] = None
         self._handshake: Optional[socket.socket] = None
         self.udp_packets = 0
+        self.video_packets = 0
         self._seen_key = False
         self._need_key = False
+        self._sent_sps = False
+        self._fed = 0
         self._last_jpeg = 0.0
         self._ffmpeg = ""
         self._restart_at = 0.0
+        self.started_at = 0.0
 
     @property
     def seq(self) -> int:
@@ -72,6 +119,8 @@ class JpegStream:
             self._stderr.clear()
             self._seen_key = False
             self._need_key = False
+            self._sent_sps = False
+            self._fed = 0
             self._cv.notify_all()
 
     def start(self, ffmpeg: str, rtsp_url: str, transport: str) -> None:
@@ -125,30 +174,7 @@ class JpegStream:
         self._reset_frames()
         self._ffmpeg = ffmpeg
         self._last_jpeg = time.monotonic()
-        cmd = [
-            ffmpeg,
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-flags",
-            "low_delay",
-            "-fflags",
-            "discardcorrupt",
-            "-flush_packets",
-            "1",
-            "-f",
-            "h264",
-            "-i",
-            "pipe:0",
-            "-an",
-            "-vf",
-            "scale=640:-2",
-            "-q:v",
-            "12",
-            "-f",
-            "mjpeg",
-            "pipe:1",
-        ]
+        cmd = h264_jpeg_cmd(ffmpeg)
         creation = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         self._proc = subprocess.Popen(
             cmd,
@@ -168,7 +194,11 @@ class JpegStream:
         self._sock = listen
         self._handshake = handshake
         self.udp_packets = 0
-        self._feed = queue.Queue(maxsize=2)
+        self.video_packets = 0
+        self.started_at = time.monotonic()
+        # A short queue drops the keyframe while ffmpeg is still probing,
+        # and the following pictures cannot be decoded.
+        self._feed = queue.Queue(maxsize=45)
         self.running = True
         self.started = True
         threading.Thread(target=self._read_stdout, args=(self._proc,), daemon=True).start()
@@ -196,6 +226,11 @@ class JpegStream:
             except subprocess.TimeoutExpired:
                 proc.kill()
 
+    def picture_fresh(self, seconds: float = 2.5) -> bool:
+        """True only while new pictures are still arriving."""
+        with self._lock:
+            return self.running and self._seq > 0 and (time.monotonic() - self._last_jpeg) <= seconds
+
     def latest(self) -> tuple[Optional[bytes], int]:
         with self._lock:
             return self._frame, self._seq
@@ -215,20 +250,28 @@ class JpegStream:
     ) -> None:
         pending: dict[int, dict] = {}
         newest = -1
-        # WAKE stops the camera. Send it once so the next start begins on a
-        # keyframe, then keep sending only the start command.
+        # WAKE stops the camera. Ask it to stream first. Only send WAKE if
+        # video never arrives, or video arrives and still never becomes a picture.
+        next_start = 0.0
         try:
-            handshake.sendto(WAKE, (ip, HANDSHAKE_PORT))
-        except OSError:
-            return
-        time.sleep(0.15)
+            self._read_fpv_packets(proc, listen, handshake, ip, pending, newest)
+        finally:
+            # This reader died while it was still the active one. Let the
+            # cockpit start the picture again instead of sitting on "Starting".
+            if self._sock is listen:
+                self.running = False
+
+    def _read_fpv_packets(self, proc, listen, handshake, ip, pending, newest) -> None:
         next_start = 0.0
         while self._sock is listen:
             now = time.monotonic()
-            if self.udp_packets > 40 and now - self._last_jpeg > 1.2 and now - self._restart_at > 3:
+            if (
+                self._fed > 0
+                and now - self._last_jpeg > 8.0
+                and now - self._restart_at > 8
+            ):
                 self._restart_decoder()
                 self._restart_at = now
-                self._last_jpeg = now
                 next_start = now
             if now >= next_start:
                 try:
@@ -241,7 +284,7 @@ class JpegStream:
             except OSError:
                 return
             for sock in ready:
-                while self._proc is proc and self._sock is listen:
+                while self._sock is listen:
                     try:
                         packet, _addr = sock.recvfrom(65535)
                     except BlockingIOError:
@@ -249,7 +292,10 @@ class JpegStream:
                     except OSError:
                         return
                     self.udp_packets += 1
-                    if sock is listen:
+                    # The camera often sends the picture back to the handshake
+                    # port, not only to 1234. Either socket can carry a frame.
+                    if len(packet) >= 4 and int.from_bytes(packet[:4], "little") == FRAME_MAGIC:
+                        self.video_packets += 1
                         newest = self._take_fragment(proc, pending, packet, newest)
 
     def _take_fragment(
@@ -274,45 +320,42 @@ class JpegStream:
         payload = packet[32 : 32 + data_len]
         if not payload:
             return newest
-        bucket = pending.setdefault(seq_num, {"total": total, "parts": {}})
-        bucket["parts"][index] = payload
+        bucket = pending.setdefault(seq_num, {"total": total, "size": frame_size, "parts": {}})
+        bucket["parts"][index] = (_offset, payload)
         if len(bucket["parts"]) < bucket["total"]:
             return newest
-        frame = b"".join(bucket["parts"][i] for i in range(bucket["total"]) if i in bucket["parts"])
+        frame = _join_fragments(bucket["parts"], bucket["size"])
         del pending[seq_num]
-        # P-frames before the first keyframe cannot be shown, and feeding them
-        # first makes the decoder throw away the pictures that follow.
-        if not self._seen_key:
-            if b"\x00\x00\x00\x01\x67" not in frame and b"\x00\x00\x00\x01\x65" not in frame:
-                return newest
-            if not frame.startswith(SPS_PPS):
-                frame = SPS_PPS + frame
+        if frame is None:
+            return newest
+        # Keep a sequence header on the pipe until the camera sends its own.
+        # Marking that done after one frame left ffmpeg with no picture at all.
+        has_sps = b"\x00\x00\x00\x01\x67" in frame or b"\x00\x00\x01\x67" in frame
+        if has_sps:
+            self._sent_sps = True
+        elif not self._sent_sps:
+            frame = SPS_PPS + frame
+        if _is_keyframe(frame):
             self._seen_key = True
+            self._need_key = False
         self._offer_frame(frame)
         return newest
 
     def _offer_frame(self, frame: bytes) -> None:
-        """Keep the UDP reader moving. If the decoder falls behind, wait for the next keyframe."""
+        """Keep the UDP reader moving. Drop old frames, but keep feeding the decoder."""
         feed = getattr(self, "_feed", None)
         if feed is None:
             return
-        key = b"\x00\x00\x00\x01\x65" in frame or b"\x00\x00\x00\x01\x67" in frame
-        if self._need_key and not key:
-            return
         if feed.full():
             try:
-                while True:
-                    feed.get_nowait()
+                feed.get_nowait()
             except queue.Empty:
                 pass
-            if not key:
-                self._need_key = True
-                return
-        self._need_key = False
+        self._fed += 1
         try:
             feed.put_nowait(frame)
         except queue.Full:
-            self._need_key = not key
+            pass
 
     def _write_ffmpeg(self, proc: subprocess.Popen) -> None:
         feed = self._feed
@@ -339,30 +382,7 @@ class JpegStream:
         ffmpeg = self._ffmpeg
         if not ffmpeg:
             return
-        cmd = [
-            ffmpeg,
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-flags",
-            "low_delay",
-            "-fflags",
-            "discardcorrupt",
-            "-flush_packets",
-            "1",
-            "-f",
-            "h264",
-            "-i",
-            "pipe:0",
-            "-an",
-            "-vf",
-            "scale=640:-2",
-            "-q:v",
-            "12",
-            "-f",
-            "mjpeg",
-            "pipe:1",
-        ]
+        cmd = h264_jpeg_cmd(ffmpeg)
         creation = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         proc = subprocess.Popen(
             cmd,
@@ -374,8 +394,11 @@ class JpegStream:
         )
         old = self._proc
         self._proc = proc
-        self._need_key = True
+        # Keep feeding. Waiting for a detected keyframe here dropped every
+        # following frame and the preview never moved again.
+        self._need_key = False
         self._seen_key = False
+        self._sent_sps = False
         feed = getattr(self, "_feed", None)
         if feed is not None:
             try:
@@ -435,6 +458,47 @@ class JpegStream:
                 del self._stderr[:-12]
         if self._proc is proc:
             self.running = False
+
+
+def _join_fragments(parts: dict[int, tuple[int, bytes]], frame_size: int) -> bytes | None:
+    """Place each piece at its offset. Index order alone splits frames on this camera."""
+    if frame_size <= 0 or frame_size > 2_000_000:
+        return None
+    buf = bytearray(frame_size)
+    filled = 0
+    for offset, payload in parts.values():
+        if offset < 0 or offset >= frame_size or not payload:
+            continue
+        end = min(frame_size, offset + len(payload))
+        buf[offset:end] = payload[: end - offset]
+        filled += end - offset
+    if filled < frame_size // 2:
+        ordered = [payload for _index, (_offset, payload) in sorted(parts.items())]
+        return b"".join(ordered) if ordered else None
+    return bytes(buf)
+
+
+def assemble_parts(parts: dict[int, bytes], total: int) -> bytes | None:
+    """Join one camera frame. Some firmware numbers the pieces from 0, some from 1."""
+    if total <= 0 or len(parts) < total:
+        return None
+    if all(i in parts for i in range(total)):
+        order = range(total)
+    elif all(i in parts for i in range(1, total + 1)):
+        order = range(1, total + 1)
+    else:
+        return None
+    return b"".join(parts[i] for i in order)
+
+
+def _is_keyframe(data: bytes) -> bool:
+    """True for an IDR picture or a sequence header, with either start-code length."""
+    if _has_idr(data):
+        return True
+    for start in (b"\x00\x00\x00\x01", b"\x00\x00\x01"):
+        if start + b"\x67" in data or start + b"\x65" in data:
+            return True
+    return False
 
 
 def _has_idr(data: bytes) -> bool:
